@@ -5,6 +5,11 @@ include "root" {
 
 locals {
   env = read_terragrunt_config(find_in_parent_folders("env.yaml")).locals
+  cross_cloud_inbound = coalesce(
+    try(local.env.governance.capabilities.cross_cloud_inbound, null),
+    try(local.env.governance.capabilities.cross_cloud, null),
+    "none"
+  )
 }
 
 terraform {
@@ -12,7 +17,7 @@ terraform {
 }
 
 exclude {
-  if      = !(try(local.env.governance.apigee.enabled, false) && try(local.env.governance.capabilities.cross_cloud, "agent_gateway") == "apigee")
+  if      = !(try(local.env.governance.apigee.enabled, false) && local.cross_cloud_inbound == "apigee")
   actions = ["all"]
 }
 

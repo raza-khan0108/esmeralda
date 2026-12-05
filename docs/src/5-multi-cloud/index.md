@@ -107,7 +107,7 @@ In both directions, the usage that results lands in the same BigQuery tables, ke
 | **[1.3 The Private Front Door & Pluggable Gateways](../2-workloads-and-catalog/01-ingress-gateways.md)** | The gateway adapter contract and the `direct` floor, reused as cross-cloud gateway roles. |
 | **[1.4 Partner API Management & Token Monetization with Apigee X](../2-workloads-and-catalog/04-apigee-partner-gateway.md)** | API products, `VerifyAPIKey`, `LLMTokenQuota` and `ML-interaction` logging, extended with cross-cloud JWT verification. |
 | **[2.1 Zero-Trust Egress & The Central Agent Gateway](../3-agentops-and-lifecycle/01-central-agent-gateway.md)** | Agent Registry as the deny-by-default list of external endpoints an agent may reach. |
-| **[2.2 Capability-Based & Semantic Governance](../3-agentops-and-lifecycle/04-capability-based-governance.md)** | The `cross_cloud` capability and its `agent_gateway` / `apigee` providers. |
+| **[2.2 Capability-Based & Semantic Governance](../3-agentops-and-lifecycle/04-capability-based-governance.md)** | Inbound `cross_cloud_inbound` selection and always-on outbound Agent Gateway governance. |
 | **[2.3 FinOps, Telemetry & Cross-Team Chargeback](../3-agentops-and-lifecycle/03-centralized-monitoring-and-dashboards.md)** | Hub-and-spoke sinks and BigQuery views, generalized to records from any cloud. |
 
 Let's begin with the question every cross-cloud call must answer first: **who is calling?** Continue to **[5.1 Identity Across Clouds](./01-identity-across-clouds.md)**.

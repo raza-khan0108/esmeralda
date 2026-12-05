@@ -119,7 +119,7 @@ uv run esmeralda catalog show --env dev --caller aws-installments-agent
 
 ### Step 3: Trust the Issuer (Platform + Security)
 
-With `governance.capabilities.cross_cloud = "apigee"` and Apigee enabled, the environment lists the external issuers the cross-cloud shared flow may accept. Each entry is a slug that callers send in `x-cross-cloud-issuer`:
+With `governance.capabilities.cross_cloud_inbound = "apigee"` and Apigee enabled, the environment lists the external issuers the cross-cloud shared flow may accept. Each entry is a slug that callers send in `x-cross-cloud-issuer`:
 
 ```hcl
 # infrastructure/live/<env>/env.yaml (excerpt, synthetic values)
@@ -139,7 +139,7 @@ governance = {
     # ...
     partner_access = "apigee"
     token_quota    = "apigee"
-    cross_cloud    = "apigee"
+    cross_cloud_inbound = "apigee"
   }
 }
 ```

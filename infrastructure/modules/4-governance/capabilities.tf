@@ -10,13 +10,25 @@ locals {
   allowed_capability_providers = ["none", "agent_gateway", "apigee"]
   allowed_apigee_env_types     = ["BASE", "INTERMEDIATE", "COMPREHENSIVE"]
 
+  cross_cloud_inbound = (
+    var.governance_config.capabilities.cross_cloud_inbound != null
+    ? var.governance_config.capabilities.cross_cloud_inbound
+    : (var.governance_config.capabilities.cross_cloud == "apigee" ? "apigee" : "none")
+  )
+
+  # Keep Terraform's published input stable while environments migrate the setting name.
+  stable_capabilities = merge(
+    { for k, v in var.governance_config.capabilities : k => v if k != "cross_cloud_inbound" },
+    { cross_cloud = local.cross_cloud_inbound == "apigee" ? "apigee" : "agent_gateway" }
+  )
+
   apigee_capabilities = [
-    for k, v in var.governance_config.capabilities : k
+    for k, v in local.stable_capabilities : k
     if v == "apigee"
   ]
 
   effective_capability_routing = {
-    for capability, provider in var.governance_config.capabilities :
+    for capability, provider in local.stable_capabilities :
     capability => {
       provider                    = provider
       semantic_governance_enabled = capability == "content_safety" && provider == "agent_gateway"
@@ -29,7 +41,7 @@ variable "governance_config" {
   description = <<-EOT
     Per-environment governance plane configuration (env.yaml governance block):
       apigee:       platform toggle (enabled, byo, environment_type)
-      capabilities: provider selection per governance capability ("agent_gateway", "apigee", or "none")
+      capabilities: provider selection per capability; cross_cloud_inbound accepts "none", "apigee", or "envoy"
   EOT
   type = object({
     apigee = optional(object({
@@ -38,13 +50,14 @@ variable "governance_config" {
       environment_type = optional(string, "BASE")
     }), {})
     capabilities = optional(object({
-      egress_allowlist = optional(string, "agent_gateway")
-      content_safety   = optional(string, "agent_gateway")
-      partner_access   = optional(string, "none")
-      token_quota      = optional(string, "none")
-      usage_metering   = optional(string, "agent_gateway")
-      cross_cloud      = optional(string, "agent_gateway")
-      model_gateway    = optional(string, "none")
+      egress_allowlist    = optional(string, "agent_gateway")
+      content_safety      = optional(string, "agent_gateway")
+      partner_access      = optional(string, "none")
+      token_quota         = optional(string, "none")
+      usage_metering      = optional(string, "agent_gateway")
+      cross_cloud         = optional(string)
+      cross_cloud_inbound = optional(string)
+      model_gateway       = optional(string, "none")
     }), {})
   })
   default  = {}
@@ -57,10 +70,27 @@ variable "governance_config" {
 
   validation {
     condition = alltrue([
-      for provider in values(var.governance_config.capabilities) :
+      for capability, provider in var.governance_config.capabilities :
       contains(["none", "agent_gateway", "apigee"], provider)
+      if capability != "cross_cloud_inbound"
     ])
     error_message = "Every capability in governance_config.capabilities must use an allowed provider: \"none\", \"agent_gateway\", or \"apigee\"."
+  }
+
+  validation {
+    condition = (
+      var.governance_config.capabilities.cross_cloud == null ||
+      var.governance_config.capabilities.cross_cloud_inbound == null
+    )
+    error_message = "Set only governance_config.capabilities.cross_cloud_inbound; cross_cloud is deprecated and cannot be combined with it."
+  }
+
+  validation {
+    condition = (
+      var.governance_config.capabilities.cross_cloud_inbound == null ||
+      contains(["none", "apigee", "envoy"], var.governance_config.capabilities.cross_cloud_inbound)
+    )
+    error_message = "governance_config.capabilities.cross_cloud_inbound must be one of: \"none\", \"apigee\", or \"envoy\"."
   }
 
   validation {
@@ -90,9 +120,11 @@ variable "governance_config" {
   validation {
     condition = (
       var.governance_config.capabilities.partner_access != "apigee" ||
-      var.governance_config.capabilities.cross_cloud == "apigee"
+      (var.governance_config.capabilities.cross_cloud_inbound != null
+        ? var.governance_config.capabilities.cross_cloud_inbound
+        : var.governance_config.capabilities.cross_cloud) == "apigee"
     )
-    error_message = "governance_config.capabilities.partner_access = \"apigee\" requires cross_cloud = \"apigee\": the partner proxies call the cross-cloud shared flow, which must be deployed in the environment."
+    error_message = "governance_config.capabilities.partner_access = \"apigee\" requires cross_cloud_inbound = \"apigee\": the partner proxies call the cross-cloud shared flow, which must be deployed in the environment."
   }
 
   # Agent -> model egress: "none" = agents call Vertex AI directly (workload usage records only);
@@ -120,10 +152,17 @@ variable "governance_config" {
   }
 }
 
+check "deprecated_cross_cloud_alias" {
+  assert {
+    condition     = var.governance_config.capabilities.cross_cloud == null
+    error_message = "governance.capabilities.cross_cloud is deprecated; use cross_cloud_inbound. The legacy value is still honored for this release."
+  }
+}
+
 resource "terraform_data" "capabilities_contract" {
   input = {
     apigee       = var.governance_config.apigee
-    capabilities = var.governance_config.capabilities
+    capabilities = local.stable_capabilities
   }
 
   lifecycle {
@@ -144,7 +183,7 @@ resource "terraform_data" "capabilities_contract" {
 
 output "capabilities" {
   value       = terraform_data.capabilities_contract.output.capabilities
-  description = "Active provider map for each governance capability (egress_allowlist, content_safety, partner_access, token_quota, usage_metering, cross_cloud, model_gateway)."
+  description = "Active provider map. cross_cloud is a compatibility output; inbound routing is selected with cross_cloud_inbound."
 }
 
 output "apigee_enabled" {
