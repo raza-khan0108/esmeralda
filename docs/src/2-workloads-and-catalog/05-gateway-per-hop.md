@@ -168,10 +168,11 @@ Apigee verifies the calling agent, enforces a per-caller `LLMTokenQuota`, counts
 | Hop | Switch |
 | :--- | :--- |
 | H1–H2 | `gateways.default`, `gateways.enabled`, `gateways.host_rules`, `gateways.agent_backend`, `gateways.hybrid_agent_backend` |
-| H3–H5, H9 | Always on: `governance.capabilities.egress_allowlist = "agent_gateway"`; targets and callers come from `catalog/` |
+| H3–H5, H9 | Always on: `governance.capabilities.egress_allowlist = "agent_gateway"`; targets and callers come from `catalog/`. This includes every outbound cross-cloud call. |
 | H6 | `governance.capabilities.model_gateway` (`"none"` or `"apigee"`, 🚧; an API Gateway option depends on the model-router decision) |
 | H7 | `governance.apigee.enabled` + `governance.capabilities.partner_access`, `token_quota`, `usage_metering` |
-| H8 | `governance.capabilities.cross_cloud = "apigee"` |
+| H8 inbound | `governance.capabilities.cross_cloud_inbound` (`"none"`, `"apigee"`, or `"envoy"`) |
+| H9 outbound | Always through the Agent Gateway and Agent Registry; no separate cross-cloud switch |
 
 To check the hops in a live environment, run:
 

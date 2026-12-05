@@ -33,7 +33,7 @@ This section explains how Esmeralda solves both problems through two complementa
 
 | Architectural Choice | Alternative Considered | Why Esmeralda Chose This Design |
 | :--- | :--- | :--- |
-| **Declare Governance by Capability (`governance.capabilities` in `env.yaml`)** | Hardcoding vendor products (`enable_apigee = true`, `enable_gateway = true`) directly inside workload modules | Hardcoding product flags into agent and MCP modules forces application teams to redeploy whenever SecOps or API Product teams change governance providers. Declaring abstract capabilities (`egress_allowlist`, `content_safety`, `partner_access`, `token_quota`, `usage_metering`, `cross_cloud`) lets each track evolve independently while `*.esmeralda.internal` DNS and agent containers stay untouched. |
+| **Declare Governance by Capability (`governance.capabilities` in `env.yaml`)** | Hardcoding vendor products (`enable_apigee = true`, `enable_gateway = true`) directly inside workload modules | Hardcoding product flags into agent and MCP modules forces application teams to redeploy whenever SecOps or API Product teams change governance providers. Declaring abstract capabilities (`egress_allowlist`, `content_safety`, `partner_access`, `token_quota`, `usage_metering`, `cross_cloud_inbound`) lets each track evolve independently while `*.esmeralda.internal` DNS and agent containers stay untouched. |
 | **Two-Stage Evaluation: Per-Target Access, then Semantic Governance (NLC, roadmap)** | Relying solely on LLM system-prompt instructions (*"Please do not leak customer addresses or card numbers"*) or writing brittle regex filters in every MCP server | System prompts are probabilistic and vulnerable to jailbreaks, while scattering custom validation code across dozens of MCP microservices is impossible to audit centrally. Deterministic per-target SPIFFE access is enforced at the Central Agent Gateway today; runtime Natural Language Constraints (NLC) are compiled into a policy manifest as the planned second stage, which no component enforces yet. |
 | **Agent Gateway by Default; Modular Apigee X Only When B2B Partner Capabilities Are Needed** | Requiring an Apigee X organization and `INTERMEDIATE` environment for every internal development sandbox | Most internal multi-agent workflows only need zero-trust egress, optional content screening (Model Armor), and BigQuery FinOps chargeback—all of which **Agent Gateway** provides natively. When an enterprise is ready to expose agents or MCP tools to external B2B partners with developer portals, OAuth/API keys, or per-consumer `LLMTokenQuota`, **Apigee X** capability modules (`partner-agents`, `partner-mcp`, `token-quota`, `usage-metering`, `cross-cloud`) snap in cleanly. |
 
@@ -110,7 +110,7 @@ governance = {
     partner_access   = "none"          # "none" | "apigee" | "agent_gateway"
     token_quota      = "none"          # "none" | "apigee" | "agent_gateway"
     usage_metering   = "agent_gateway" # "agent_gateway" (OTel + BQ FinOps) | "apigee"
-    cross_cloud      = "agent_gateway" # "agent_gateway" (outbound registry) | "apigee" (inbound/partner)
+    cross_cloud_inbound = "none" # "none" | "apigee" | "envoy"; inbound only
   }
 }
 ```
@@ -118,14 +118,14 @@ governance = {
 ### Default Posture (`dev` and `prd`)
 By default in both `dev` and `prd`:
 - `governance.apigee.enabled` is `false` (no Apigee organization, instance, or environment is required to deploy and run Esmeralda).
-- Outbound allowlisting (`egress_allowlist`), inline content screening (`content_safety`, Model Armor when enabled), telemetry and chargeback (`usage_metering`), and outbound cross-cloud endpoint governance (`cross_cloud`) are served natively by `agent_gateway`.
+- Outbound allowlisting (`egress_allowlist`), inline content screening (`content_safety`, Model Armor when enabled), telemetry and chargeback (`usage_metering`), and all outbound cross-cloud calls are served through the Agent Gateway and Agent Registry.
 - External partner access (`partner_access`) and per-consumer token quotas (`token_quota`) default to `"none"`.
 
 ---
 
 ## 3. Capability & Provider Matrix
 
-Every capability in `governance.capabilities` accepts one of three provider values (`"agent_gateway"`, `"apigee"`, or `"none"`), subject to the validation contract enforced by Layer 4 (`infrastructure/modules/4-governance/capabilities.tf`):
+Capabilities in `governance.capabilities` accept provider values subject to the validation contract enforced by Layer 4 (`infrastructure/modules/4-governance/capabilities.tf`). `cross_cloud_inbound` accepts `"none"`, `"apigee"`, or `"envoy"`; other capabilities accept `"agent_gateway"`, `"apigee"`, or `"none"`:
 
 | Capability | Purpose | `"agent_gateway"` | `"apigee"` | `"none"` |
 | :--- | :--- | :--- | :--- | :--- |
@@ -134,10 +134,12 @@ Every capability in `governance.capabilities` accepts one of three provider valu
 | **`partner_access`** | Exposes selected agents or MCP tools to external partner consumers with API products and credentials | Supported when configured on Agent Gateway ingress | Layer 5 Apigee capability units (`partner-agents`, `partner-mcp`), API products, and developer app credentials | No external partner front door (internal VPC callers only) |
 | **`token_quota`** | Enforces per-consumer LLM token rate limits and quotas | Supported when configured on Agent Gateway | Layer 5 Apigee `token-quota` unit (`LLMTokenQuota` shared flow; `INTERMEDIATE` or `COMPREHENSIVE` tier required) | No gateway-enforced token quota (BigQuery runaway-loop alerts remain active) |
 | **`usage_metering`** | Captures token consumption and request latency for FinOps chargeback | OpenTelemetry structured logs sunk to BigQuery (`vw_monthly_agent_chargeback`) | Layer 5 Apigee `usage-metering` unit (structured `PostClientFlow` `MessageLogging` + SSE token extraction into Cloud Logging / BigQuery) | Disables gateway-level usage metering |
-| **`cross_cloud`** | Governs traffic between Esmeralda and workloads on other clouds | Outbound calls to registered external endpoints via Agent Registry | Layer 5 Apigee `cross-cloud` unit (inbound partner/cross-cloud traffic via Apigee API products) | Disables cross-cloud governance routes |
+| **`cross_cloud_inbound`** | Selects the gateway for calls from agents on other clouds into Esmeralda | Not applicable | Layer 5 Apigee `cross-cloud` shared flow | `none`: inbound cross-cloud calls use direct identity federation; `envoy`: Envoy JWT verification (planned) |
+
+Outbound cross-cloud calls use the Central Agent Gateway and Agent Registry for every value of `cross_cloud_inbound`. The deprecated `cross_cloud` setting remains accepted for one release: `"apigee"` maps to inbound Apigee, and `"agent_gateway"` maps to inbound `"none"`; Terraform emits a deprecation warning. Set only one of the old and new names during migration.
 
 > [!NOTE]
-> `cross_cloud = "apigee"` only affects **inbound** cross-cloud traffic (the Apigee `cross-cloud` shared flow and its trusted-issuer allowlist, required whenever `partner_access = "apigee"`). Outbound calls from agents to other clouds always go through the Central Agent Gateway and Agent Registry, whatever the value.
+> `cross_cloud_inbound = "apigee"` selects the inbound Apigee `cross-cloud` shared flow and its trusted-issuer allowlist, required whenever `partner_access = "apigee"`. Outbound calls from agents to other clouds always go through the Central Agent Gateway and Agent Registry.
 
 ---
 
@@ -217,7 +219,7 @@ Rather than building custom API key management into our agents, Layer 5 includes
 | **`apigee/capabilities/partner-mcp`** | `partner_access = "apigee"` | Exposes curated MCP tool servers to authorized external partner agents with consumer credential verification and Southbound Google ID token minting to the internal entry point (`*.esmeralda.internal`). |
 | **`apigee/capabilities/token-quota`** | `token_quota = "apigee"` | Attaches the `LLMTokenQuota` shared flow (`EnforceOnly` / `CountOnly`) and Server-Sent Events (`EventFlow`) token extraction to enforce per-consumer LLM token budgets. |
 | **`apigee/capabilities/usage-metering`** | `usage_metering = "apigee"` | Attaches the `ML-interaction` shared flow in `PostClientFlow` to log structured per-consumer token usage and latency for B2B partner billing. |
-| **`apigee/capabilities/cross-cloud`** | `cross_cloud = "apigee"` | Governs inbound and outbound cross-cloud partner routes through Apigee API products and API Hub registration (`layer-5-workloads/apihub`). |
+| **`apigee/capabilities/cross-cloud`** | `cross_cloud_inbound = "apigee"` | Governs inbound cross-cloud callers through Apigee's shared flow and trusted issuer map. Outbound traffic remains on Agent Gateway. |
 
 ### Apigee Environment Tiers (`BASE`, `INTERMEDIATE`, `COMPREHENSIVE`)
 
@@ -225,7 +227,7 @@ When `governance.apigee.enabled = true`, `governance.apigee.environment_type` co
 
 | `environment_type` | Compatible Capabilities | Notes |
 | :--- | :--- | :--- |
-| **`BASE`** | `partner_access`, `usage_metering`, `cross_cloud` | Standard API proxy routing, API key / OAuth / JWT verification, and `MessageLogging`. Does **not** support extensible AI policies such as `LLMTokenQuota`. |
+| **`BASE`** | `partner_access`, `usage_metering`, `cross_cloud_inbound` | Standard API proxy routing, API key / OAuth / JWT verification, and `MessageLogging`. Does **not** support extensible AI policies such as `LLMTokenQuota`. |
 | **`INTERMEDIATE`** | All `BASE` capabilities + **`token_quota = "apigee"`** | Required for `LLMTokenQuota` (`EnforceOnly` / `CountOnly` policies) and extensible JavaScript/event-stream policies. |
 | **`COMPREHENSIVE`** | All `INTERMEDIATE` capabilities + advanced distributed tracing and security add-ons | Full enterprise tier with optional distributed trace sampling (`traceConfig`). |
 
@@ -270,7 +272,7 @@ To enable B2B partner access and consumer token quotas via Apigee in an environm
        partner_access   = "apigee"
        token_quota      = "apigee"
        usage_metering   = "apigee"
-       cross_cloud      = "apigee" # required with partner_access = "apigee" (cross-cloud shared flow)
+       cross_cloud_inbound = "apigee" # required with partner_access = "apigee" (cross-cloud shared flow)
      }
    }
    ```

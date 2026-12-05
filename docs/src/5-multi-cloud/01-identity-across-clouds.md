@@ -71,7 +71,7 @@ Esmeralda therefore keys OIDC callers on the pair: the gateway composes `caller.
 
 ## 3. Verifying an OIDC Caller at Apigee: The Cross-Cloud Shared Flow
 
-When `governance.capabilities.cross_cloud = "apigee"`, the Layer 5 Apigee `cross-cloud` unit manages an allowlist of trusted external issuers in an Apigee KeyValueMap (`kvm-cross-cloud-issuers`). Each entry maps a short issuer **slug** to three values: the issuer URI, the JWKS URI, and the expected audience:
+When `governance.capabilities.cross_cloud_inbound = "apigee"`, the Layer 5 Apigee `cross-cloud` unit manages an allowlist of trusted external issuers in an Apigee KeyValueMap (`kvm-cross-cloud-issuers`). Each entry maps a short issuer **slug** to three values: the issuer URI, the JWKS URI, and the expected audience:
 
 ```hcl
 # Illustrative: trusted issuers for the Apigee cross-cloud unit (synthetic values)

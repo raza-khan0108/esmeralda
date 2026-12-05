@@ -26,7 +26,7 @@ terraform {
   }
 }
 
-# Inbound cross-cloud caller governance module (when governance.capabilities.cross_cloud = "apigee").
+# Inbound cross-cloud caller governance module (when governance.capabilities.cross_cloud_inbound = "apigee").
 # Outbound multi-cloud egress from Esmeralda agents is governed natively by Agent Gateway + Agent Registry.
 # This module manages the Apigee KeyValueMap entries for trusted external OIDC/JWT issuers (e.g. AWS IAM OIDC,
 # Azure AD / Entra ID) and deploys the cross-cloud shared flow that validates inbound OIDC tokens against

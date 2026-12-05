@@ -35,7 +35,7 @@ Multi-cloud support in Esmeralda is being delivered in small steps, each one dep
 | Building Block | Status | Notes |
 | :--- | :---: | :--- |
 | A2A between agents and MCP to tool servers over `*.esmeralda.internal` | ✅ | Framework-neutral; any cloud can speak them. |
-| Central Agent Gateway + Agent Registry: deny-by-default egress to registered endpoints (`cross_cloud = "agent_gateway"`) | ✅ | External agents, MCP servers and HTTPS endpoints are registered as registry entries. |
+| Central Agent Gateway + Agent Registry: deny-by-default outbound egress to registered endpoints | ✅ | All outbound calls, including cross-cloud calls, use the Agent Registry. External agents, MCP servers and HTTPS endpoints are registered as registry entries. |
 | Apigee partner front door (`partner-agents`, `partner-mcp`) with `LLMTokenQuota` | ✅ | Optional; enabled with `governance.apigee.enabled`. `partner-mcp` reaches the MCP servers through a private path to the entry point, with per-product tool scopes. See [1.4](../2-workloads-and-catalog/04-apigee-partner-gateway.md). |
 | Long unary agent-to-agent calls (no fixed 30 s time-to-first-byte cap) | ✅ | Opt-in hybrid agent backend (`gateways.agent_backend = "hybrid"`). See [1.3](../2-workloads-and-catalog/01-ingress-gateways.md). |
 | Apigee LLM proxy for agent → model calls | 🚧 | Branch in progress. The model-router choice for this hop is summarized in [1.5 One Gateway per Hop](../2-workloads-and-catalog/05-gateway-per-hop.md#h6-agent-model). |
