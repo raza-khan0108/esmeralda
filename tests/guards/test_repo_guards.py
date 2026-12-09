@@ -51,7 +51,7 @@ EXPECTED_CAPABILITY_KEYS = {
     "partner_access",
     "token_quota",
     "usage_metering",
-    "cross_cloud",
+    "cross_cloud_inbound",
     "model_gateway",
 }
 
@@ -340,7 +340,12 @@ def test_env_manifests_have_key_parity_and_valid_capabilities():
         )
 
         for cap_name, provider in caps.items():
-            assert provider in ALLOWED_CAPABILITY_PROVIDERS, (
+            allowed_providers = (
+                {"none", "apigee", "envoy"}
+                if cap_name == "cross_cloud_inbound"
+                else ALLOWED_CAPABILITY_PROVIDERS
+            )
+            assert provider in allowed_providers, (
                 f"{env_name}: capability {cap_name!r} uses invalid provider {provider!r}"
             )
             if not apigee["enabled"]:
